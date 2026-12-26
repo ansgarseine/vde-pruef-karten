@@ -15,7 +15,8 @@ const elements = {
   progressPercent: document.querySelector('#progress-percent'),
   progressBar: document.querySelector('#progress-bar'),
   dialog: document.querySelector('#card-dialog'),
-  quiz: document.querySelector('#quiz-panel')
+  quiz: document.querySelector('#quiz-panel'),
+  assistant: document.querySelector('#assistant-content')
 };
 
 function loadProgress() {
@@ -33,6 +34,399 @@ let activeCard = null;
 let quizIndex = 0;
 let quizScore = 0;
 let quizAnswer = null;
+
+const ASSISTANT_STORAGE_KEY = 'pruefkarten-assistant-v1';
+const assistantPhases = [
+  ['setup', 'Anlage'],
+  ['dead', 'Spannungsfrei'],
+  ['test', 'Erproben'],
+  ['live', 'Unter Spannung'],
+  ['report', 'Protokoll']
+];
+const currentOptions = [6, 10, 13, 16, 20, 25, 32, 40, 50, 63];
+
+function createAssistantCircuit(number) {
+  return {
+    id: `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+    room: '', number: String(number), curve: 'B', current: '16', line: '', rcd: 'yes',
+    rpe: '', riso: '', rcdTest: '', phaseSequence: '', zs: '', tripTime: '',
+    residualCurrent: '', touchVoltage: '', assessment: 'open'
+  };
+}
+
+function newAssistantState() {
+  return {
+    phase: 'setup', activeCircuit: 0,
+    meta: { client: '', object: '', inspector: '', date: new Date().toLocaleDateString('sv-SE'), system: 'TN-C-S', meter: '' },
+    inspectionComplete: false,
+    circuits: [createAssistantCircuit(1)]
+  };
+}
+
+function loadAssistantState() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(ASSISTANT_STORAGE_KEY) || 'null');
+    if (saved && typeof saved === 'object' && saved.meta && Array.isArray(saved.circuits)) {
+      const fresh = newAssistantState();
+      return {
+        ...fresh,
+        ...saved,
+        phase: assistantPhases.some(([key]) => key === saved.phase) ? saved.phase : 'setup',
+        meta: { ...fresh.meta, ...saved.meta },
+        circuits: saved.circuits.map((circuit, index) => ({ ...createAssistantCircuit(index + 1), ...circuit })),
+        inspectionComplete: Boolean(saved.inspectionComplete)
+      };
+    }
+  } catch {}
+  return newAssistantState();
+}
+
+let assistantState = loadAssistantState();
+
+function saveAssistantState() {
+  try { localStorage.setItem(ASSISTANT_STORAGE_KEY, JSON.stringify(assistantState)); } catch {}
+}
+
+function parseAssistantNumber(value) {
+  const normalized = String(value ?? '').trim().replace(',', '.');
+  if (!normalized) return Number.NaN;
+  return Number(normalized);
+}
+
+function formatAssistantNumber(value, digits = 2) {
+  return Number.isFinite(value) ? new Intl.NumberFormat('de-DE', { maximumFractionDigits: digits }).format(value) : '–';
+}
+
+function calculateCircuitZs(circuit) {
+  const factor = { B: 5, C: 10, D: 20 }[circuit.curve] || 5;
+  const ratedCurrent = Number(circuit.current) || 16;
+  const tripCurrent = factor * ratedCurrent;
+  const theoretical = 230 / tripCurrent;
+  const allowed = theoretical * 2 / 3;
+  const measured = parseAssistantNumber(circuit.zs);
+  const status = !Number.isFinite(measured) || measured <= 0 ? 'open' : measured <= allowed ? 'pass' : measured <= theoretical ? 'warn' : 'fail';
+  return { factor, ratedCurrent, tripCurrent, theoretical, allowed, measured, faultCurrent: measured > 0 ? 230 / measured : Number.NaN, status };
+}
+
+function circuitAssessment(circuit) {
+  const zs = calculateCircuitZs(circuit);
+  const insulation = parseAssistantNumber(circuit.riso);
+  if (circuit.assessment === 'defect' || zs.status === 'fail' || (Number.isFinite(insulation) && insulation < 1)) return { text: 'Mangel', className: 'defect' };
+  if (zs.status === 'warn') return { text: 'Grenzbereich', className: 'warn' };
+  if (circuit.assessment === 'pass') return { text: 'Bestanden', className: 'pass' };
+  return { text: 'Offen', className: 'open' };
+}
+
+function assistantCircuitName(circuit) {
+  const room = circuit.room.trim() || 'Raum nicht benannt';
+  return `${room} · Stromkreis ${circuit.number || '–'}`;
+}
+
+function assistantPhaseNavigation() {
+  return `<div class="assistant-overview" aria-label="Prüfablauf">${assistantPhases.map(([key, label], index) => `<button class="assistant-step-chip" type="button" data-assistant-phase="${key}" ${assistantState.phase === key ? 'aria-current="step"' : ''}><span>${String(index + 1).padStart(2, '0')}</span>${label}</button>`).join('')}</div>`;
+}
+
+function assistantField(label, name, value, type = 'text', options = null, wide = false) {
+  const wideClass = wide ? ' wide' : '';
+  if (options) {
+    return `<label class="assistant-field${wideClass}">${label}<select data-meta="${name}">${options.map(([option, text]) => `<option value="${escapeHtml(option)}" ${String(value) === String(option) ? 'selected' : ''}>${escapeHtml(text)}</option>`).join('')}</select></label>`;
+  }
+  const inputType = type === 'date' ? 'date' : 'text';
+  return `<label class="assistant-field${wideClass}">${label}<input type="${inputType}" data-meta="${name}" value="${escapeHtml(value)}" ${type === 'date' ? '' : 'autocomplete="off"'}></label>`;
+}
+
+function renderCircuitSetup(circuit, index) {
+  const status = circuitAssessment(circuit);
+  return `<article class="assistant-circuit" data-circuit-card="${escapeHtml(circuit.id)}">
+    <div class="assistant-circuit-top"><div><span class="card-id">STROMKREIS ${String(index + 1).padStart(2, '0')}</span><strong>${escapeHtml(assistantCircuitName(circuit))}</strong><div class="assistant-result ${status.className}">${status.text}</div></div><button class="secondary-button" type="button" data-assistant-action="remove-circuit" data-circuit-id="${escapeHtml(circuit.id)}" aria-label="${escapeHtml(assistantCircuitName(circuit))} entfernen">Entfernen</button></div>
+    <div class="assistant-circuit-grid">
+      <label class="assistant-field">Raumname<input data-circuit-field="room" data-circuit-id="${escapeHtml(circuit.id)}" value="${escapeHtml(circuit.room)}" placeholder="z. B. Küche" autocomplete="off"></label>
+      <label class="assistant-field">Stromkreis-Nr.<input data-circuit-field="number" data-circuit-id="${escapeHtml(circuit.id)}" value="${escapeHtml(circuit.number)}" inputmode="numeric" autocomplete="off"></label>
+      <label class="assistant-field">LS-Charakteristik<select data-circuit-field="curve" data-circuit-id="${escapeHtml(circuit.id)}">${['B', 'C', 'D'].map((curve) => `<option ${circuit.curve === curve ? 'selected' : ''}>${curve}</option>`).join('')}</select></label>
+      <label class="assistant-field">Nennstrom In<select data-circuit-field="current" data-circuit-id="${escapeHtml(circuit.id)}">${currentOptions.map((value) => `<option value="${value}" ${Number(circuit.current) === value ? 'selected' : ''}>${value} A</option>`).join('')}</select></label>
+      <label class="assistant-field wide">Leitung / Querschnitt<input data-circuit-field="line" data-circuit-id="${escapeHtml(circuit.id)}" value="${escapeHtml(circuit.line)}" placeholder="z. B. NYM-J 3 × 2,5 mm²" autocomplete="off"></label>
+      <label class="assistant-field">RCD vorhanden<select data-circuit-field="rcd" data-circuit-id="${escapeHtml(circuit.id)}"><option value="yes" ${circuit.rcd === 'yes' ? 'selected' : ''}>Ja</option><option value="no" ${circuit.rcd === 'no' ? 'selected' : ''}>Nein</option></select></label>
+      <label class="assistant-field">Abschlussbewertung<select class="assistant-status-select" data-circuit-field="assessment" data-circuit-id="${escapeHtml(circuit.id)}"><option value="open" ${circuit.assessment === 'open' ? 'selected' : ''}>Noch offen</option><option value="pass" ${circuit.assessment === 'pass' ? 'selected' : ''}>Bestanden</option><option value="defect" ${circuit.assessment === 'defect' ? 'selected' : ''}>Mangel</option></select></label>
+    </div>
+  </article>`;
+}
+
+function renderAssistantSetup() {
+  const meta = assistantState.meta;
+  return `<section class="assistant-section">
+    <div class="assistant-section-heading"><div><h2>Anlage und Auftrag</h2><p>Angaben und Messwerte werden automatisch auf diesem Gerät gespeichert.</p></div><button class="secondary-button" type="button" data-assistant-action="reset">Neue Prüfung starten / Zurücksetzen</button></div>
+    <div class="assistant-meta-grid">
+      ${assistantField('Auftraggeber', 'client', meta.client)}
+      ${assistantField('Prüfer / Elektrofachkraft', 'inspector', meta.inspector)}
+      ${assistantField('Objekt / Adresse', 'object', meta.object, 'text', null, true)}
+      ${assistantField('Prüfdatum', 'date', meta.date, 'date')}
+      ${assistantField('Netzsystem', 'system', meta.system, 'select', [['TN-C-S', 'TN-C-S'], ['TN-S', 'TN-S'], ['TT', 'TT']])}
+      ${assistantField('Messgerät / Geräte-ID', 'meter', meta.meter)}
+    </div>
+  </section>
+  <section class="assistant-section">
+    <div class="assistant-section-heading"><div><h2>Räume und Stromkreise</h2><p>${assistantState.circuits.length} ${assistantState.circuits.length === 1 ? 'Stromkreis angelegt' : 'Stromkreise angelegt'}</p></div><button class="secondary-button" type="button" data-assistant-action="add-circuit">+ Raum / Stromkreis hinzufügen</button></div>
+    <div class="assistant-circuits">${assistantState.circuits.length ? assistantState.circuits.map(renderCircuitSetup).join('') : '<p class="empty-state">Noch keine Stromkreise angelegt.</p>'}</div>
+    <div class="assistant-actions"><button class="primary-button" type="button" data-assistant-action="start" ${assistantState.circuits.length ? '' : 'disabled'}>Mess-Assistent starten</button></div>
+  </section>
+  <p class="assistant-disclaimer">Bewertungen unterstützen die Dokumentation, ersetzen aber nicht die fachliche Beurteilung der vollständigen Anlage nach aktueller Normausgabe.</p>`;
+}
+
+function currentAssistantCircuit() {
+  return assistantState.circuits[assistantState.activeCircuit] || assistantState.circuits[0];
+}
+
+function assistantCircuitNavigator() {
+  const circuit = currentAssistantCircuit();
+  const index = assistantState.activeCircuit;
+  const label = circuit ? assistantCircuitName(circuit) : 'Kein Stromkreis angelegt';
+  const prevDisabled = index <= 0 ? 'disabled' : '';
+  const next = index < assistantState.circuits.length - 1
+    ? `<button class="primary-button" type="button" data-assistant-action="next-circuit">Nächster Stromkreis</button>`
+    : `<button class="primary-button" type="button" data-assistant-action="next-phase">${assistantState.phase === 'live' ? 'Zum Prüfprotokoll' : 'Nächste Prüfphase'}</button>`;
+  return `<div class="assistant-circuit-progress"><span>${escapeHtml(label)}</span><span>${index + 1} / ${assistantState.circuits.length}</span></div>
+    <div class="assistant-actions"><button class="secondary-button" type="button" data-assistant-action="previous-circuit" ${prevDisabled}>Vorheriger Stromkreis</button>${next}</div>`;
+}
+
+function assistantMeasurementField(label, field, value, unit, circuit, hint) {
+  return `<label class="assistant-field"><span>${label} · ${unit}</span><input type="text" inputmode="decimal" autocomplete="off" placeholder="Messwert" data-circuit-field="${field}" data-circuit-id="${escapeHtml(circuit.id)}" value="${escapeHtml(value)}"><small>${hint}</small></label>`;
+}
+
+function renderAssistantDeadPhase(circuit) {
+  return `<section class="assistant-section">
+    <div class="assistant-section-heading"><div><h2>Phase 1 · Spannungsfrei messen</h2><p>Erst Besichtigung, dann Schutzleiter- und Isolationsmessung.</p></div></div>
+    <label class="assistant-check"><input type="checkbox" data-assistant-check="inspection" ${assistantState.inspectionComplete ? 'checked' : ''}><span>Besichtigen abgeschlossen und dokumentiert</span></label>
+    <aside class="assistant-help assistant-warning"><strong>Sicher arbeiten</strong>Freischalten, gegen Wiedereinschalten sichern und Spannungsfreiheit allpolig feststellen. Erden und kurzschließen, soweit erforderlich; benachbarte aktive Teile sichern.</aside>
+    <div class="assistant-circuit-progress"><span>${escapeHtml(assistantCircuitName(circuit))}</span><span>${assistantState.activeCircuit + 1} / ${assistantState.circuits.length}</span></div>
+    <div class="assistant-measurements">
+      ${assistantMeasurementField('Schutzleiterwiderstand RPE', 'rpe', circuit.rpe, 'Ω', circuit, 'Zwischen PE-Bezugspunkt und geprüftem Kontakt; Messleitungen nullen.')}
+      ${assistantMeasurementField('Isolationswiderstand RISO', 'riso', circuit.riso, 'MΩ', circuit, 'Übliche Stromkreise: 500 V DC, mindestens 1,0 MΩ; Ausnahmen prüfen.')}
+    </div>
+    <aside class="assistant-help"><strong>Kurzhilfe · Wo anklemmen?</strong>RPE niederohmig vom PE-/HES-Bezug zum entferntesten Schutzkontakt bzw. Gehäuse messen. Für RISO den freigeschalteten, vorbereiteten Stromkreis nach gewähltem Prüfverfahren messen; empfindliche Elektronik/SPD vorher berücksichtigen. RPE hat keinen pauschalen Ω-Grenzwert: Leitungslänge, Querschnitt und Messaufbau bewerten.</aside>
+    ${assistantCircuitNavigator()}
+  </section>`;
+}
+
+function renderAssistantTestPhase(circuit) {
+  const rcdOptions = circuit.rcd === 'yes'
+    ? [['', 'Bitte auswählen'], ['ok', 'Prüftaste löst aus'], ['fail', 'Prüftaste löst nicht aus']]
+    : [['na', 'Kein RCD vorhanden']];
+  return `<section class="assistant-section">
+    <div class="assistant-section-heading"><div><h2>Phase 2 · Einschalten und Erproben</h2><p>Erst nach Abschluss der spannungsfreien Prüfungen und sicherem Arbeitsbereich.</p></div></div>
+    <aside class="assistant-help assistant-warning"><strong>Sicher einschalten</strong>Werkzeuge und Personen aus dem Gefahrenbereich, Abdeckungen montieren und vor dem Zuschalten warnen. Bei Auffälligkeit sofort freischalten.</aside>
+    <div class="assistant-circuit-progress"><span>${escapeHtml(assistantCircuitName(circuit))}</span><span>${assistantState.activeCircuit + 1} / ${assistantState.circuits.length}</span></div>
+    <div class="assistant-meta-grid">
+      <label class="assistant-field">RCD-Prüftaste<select data-circuit-field="rcdTest" data-circuit-id="${escapeHtml(circuit.id)}">${rcdOptions.map(([value, label]) => `<option value="${value}" ${circuit.rcdTest === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+      <label class="assistant-field">Drehfeld<select data-circuit-field="phaseSequence" data-circuit-id="${escapeHtml(circuit.id)}"><option value="">Bitte auswählen</option><option value="right" ${circuit.phaseSequence === 'right' ? 'selected' : ''}>Rechtsdrehfeld</option><option value="left" ${circuit.phaseSequence === 'left' ? 'selected' : ''}>Linksdrehfeld</option><option value="na" ${circuit.phaseSequence === 'na' ? 'selected' : ''}>Nicht zutreffend</option></select></label>
+    </div>
+    <aside class="assistant-help"><strong>Kurzhilfe · Was ist damit geprüft?</strong>Die Prüftaste kontrolliert den internen Auslösemechanismus, ersetzt aber keine RCD-Messung. Drehfeld mit geeignetem Prüfgerät am Drehstromanschluss messen; Vorgabe des angeschlossenen Betriebsmittels beachten.</aside>
+    ${assistantCircuitNavigator()}
+  </section>`;
+}
+
+function renderAssistantLivePhase(circuit) {
+  const result = calculateCircuitZs(circuit);
+  const resultText = result.status === 'open' ? 'Zs eingeben' : result.status === 'pass' ? 'Bestanden · unter 2/3-Praxiswert' : result.status === 'warn' ? 'Grenzbereich · fachlich prüfen' : 'Über theoretischem Zs,max';
+  const rcdFields = circuit.rcd === 'yes' ? `<div class="assistant-measurements">
+    ${assistantMeasurementField('RCD-Auslösezeit tA', 'tripTime', circuit.tripTime, 'ms', circuit, 'Mit passender Prüfstromform und RCD-Typ erfassen.')}
+    ${assistantMeasurementField('Auslösestrom IΔ', 'residualCurrent', circuit.residualCurrent, 'mA', circuit, 'Rampenmessung; Grenzbereich hängt vom RCD-Typ ab.')}
+    ${assistantMeasurementField('Berührungsspannung UB', 'touchVoltage', circuit.touchVoltage, 'V', circuit, 'Zusammen mit Schutzmaßnahme und Einsatzort beurteilen.')}
+  </div>` : '<p class="field-hint">Für diesen Stromkreis ist kein RCD eingetragen.</p>';
+  return `<section class="assistant-section">
+    <div class="assistant-section-heading"><div><h2>Phase 3 · Unter Spannung messen</h2><p>Abschaltbedingungen und RCD-Prüfung mit geeignetem Installationstester nachweisen.</p></div></div>
+    <aside class="assistant-help assistant-warning"><strong>Gefahr · aktive Messung</strong>Nur mit passendem CAT-Messgerät und geeigneten Prüfspitzen. Bereich sichern, Messgerät prüfen und Herstelleranleitung befolgen.</aside>
+    <div class="assistant-circuit-progress"><span>${escapeHtml(assistantCircuitName(circuit))}</span><span>${assistantState.activeCircuit + 1} / ${assistantState.circuits.length}</span></div>
+    <div class="assistant-measurements">
+      ${assistantMeasurementField('Schleifenimpedanz Zs', 'zs', circuit.zs, 'Ω', circuit, 'Am ungünstigsten Punkt des Stromkreises messen.')}
+      <div><span class="field-hint">Ia = ${result.factor} × In = ${formatAssistantNumber(result.tripCurrent, 0)} A · Zs,max ${formatAssistantNumber(result.theoretical)} Ω · 2/3-Praxiswert ${formatAssistantNumber(result.allowed)} Ω</span><div class="assistant-result ${result.status}" data-assistant-live-result="${escapeHtml(circuit.id)}">${resultText}${result.measured > 0 ? ` · Ik ≈ ${formatAssistantNumber(result.faultCurrent)} A` : ''}</div></div>
+    </div>
+    <aside class="assistant-help"><strong>Kurzhilfe · Grenzwert und RCD</strong>Orientierungsrechnung mit 230 V gegen Erde. B/C/D-Faktoren 5/10/20; der 2/3-Faktor ist ein konservativer Praxiswert, kein universeller Normgrenzwert. TT-Systeme und RCD-Schutz gesondert bewerten. RCD-Zeit-/Stromwerte nach RCD-Typ, Prüfstromform, Norm und Hersteller beurteilen.</aside>
+    ${rcdFields}
+    <label class="assistant-field" style="margin-top:12px">Fachliche Gesamtbewertung des Stromkreises<select class="assistant-status-select" data-circuit-field="assessment" data-circuit-id="${escapeHtml(circuit.id)}"><option value="open" ${circuit.assessment === 'open' ? 'selected' : ''}>Noch offen / nicht bewertet</option><option value="pass" ${circuit.assessment === 'pass' ? 'selected' : ''}>Bestanden</option><option value="defect" ${circuit.assessment === 'defect' ? 'selected' : ''}>Mangel festgestellt</option></select><small>Die automatische Zs-/RISO-Warnung bleibt unabhängig von dieser Auswahl sichtbar.</small></label>
+    ${assistantCircuitNavigator()}
+  </section>`;
+}
+
+function renderAssistantReport() {
+  const rows = assistantState.circuits.map((circuit) => {
+    const zs = calculateCircuitZs(circuit);
+    const status = circuitAssessment(circuit);
+    const rcdLabel = circuit.rcd === 'yes' ? 'Ja' : 'Nein';
+    const rcdTest = circuit.rcd === 'no' ? 'RCD n. v.' : circuit.rcdTest === 'ok' ? 'Taste i. O.' : circuit.rcdTest === 'fail' ? 'Taste Mangel' : 'Taste offen';
+    const phase = circuit.phaseSequence === 'right' ? 'Drehfeld rechts' : circuit.phaseSequence === 'left' ? 'Drehfeld links' : circuit.phaseSequence === 'na' ? 'Drehfeld n. a.' : 'Drehfeld offen';
+    return `<tr><td>${escapeHtml(circuit.number)}</td><td>${escapeHtml(circuit.room || '–')}</td><td>${escapeHtml(circuit.line || '–')}</td><td>${escapeHtml(`${circuit.curve}${circuit.current}`)}</td><td>${rcdLabel}</td><td>${escapeHtml(circuit.rpe || '–')}</td><td>${escapeHtml(circuit.riso || '–')}</td><td>${escapeHtml(circuit.zs || '–')}</td><td>${formatAssistantNumber(zs.faultCurrent)}</td><td>${escapeHtml(circuit.tripTime || '–')}</td><td>${escapeHtml(circuit.residualCurrent || '–')}</td><td>${escapeHtml(circuit.touchVoltage || '–')}</td><td>${escapeHtml(`${rcdTest} · ${phase}`)}</td><td><span class="assistant-result ${status.className}">${status.text}</span></td></tr>`;
+  }).join('');
+  const meta = assistantState.meta;
+  return `<section class="assistant-section">
+    <div class="assistant-section-heading"><div><h2>Prüfprotokoll</h2><p>${assistantState.circuits.length} Stromkreise · ${escapeHtml(meta.date || 'kein Datum')}</p></div><button class="secondary-button" type="button" data-assistant-action="back-live">Messwerte bearbeiten</button></div>
+    <div class="assistant-meta-grid assistant-report-meta"><div><span class="card-id">AUFTRAGGEBER</span><strong>${escapeHtml(meta.client || '–')}</strong></div><div><span class="card-id">OBJEKT</span><strong>${escapeHtml(meta.object || '–')}</strong></div><div><span class="card-id">PRÜFER</span><strong>${escapeHtml(meta.inspector || '–')}</strong></div><div><span class="card-id">NETZSYSTEM / MESSGERÄT</span><strong>${escapeHtml(meta.system)} · ${escapeHtml(meta.meter || '–')}</strong></div><div><span class="card-id">BESICHTIGUNG</span><strong>${assistantState.inspectionComplete ? 'Abgeschlossen' : 'Noch offen'}</strong></div></div>
+    <div class="assistant-table-wrap"><table class="assistant-table"><thead><tr><th>Nr.</th><th>Raum</th><th>Leitung</th><th>LS</th><th>RCD</th><th>RPE Ω</th><th>RISO MΩ</th><th>Zs Ω</th><th>Ik A</th><th>tA ms</th><th>IΔ mA</th><th>UB V</th><th>Erproben</th><th>Status</th></tr></thead><tbody>${rows || '<tr><td colspan="14">Keine Stromkreise angelegt.</td></tr>'}</tbody></table></div>
+    <div class="assistant-signatures"><div class="assistant-signature">Ort, Datum</div><div class="assistant-signature">Unterschrift Prüfer / Elektrofachkraft</div></div>
+    <p class="assistant-disclaimer">Dokumentationshilfe zur Erstprüfung nach DIN VDE 0100-600. Kein offizielles ZVEH-Formular und kein Ersatz für die fachliche Bewertung oder die aktuelle Normausgabe. Messwerte und Schutzmaßnahmen müssen vor Ort vollständig geprüft werden.</p>
+    <button class="primary-button assistant-download" type="button" data-assistant-action="export-pdf">Prüfprotokoll als PDF herunterladen</button>
+  </section>`;
+}
+
+function renderAssistant() {
+  saveAssistantState();
+  const circuit = currentAssistantCircuit();
+  let content;
+  if (assistantState.phase === 'setup') content = renderAssistantSetup();
+  else if (!assistantState.circuits.length) content = `<section class="assistant-section"><p class="empty-state">Lege zuerst mindestens einen Stromkreis an.</p><button class="primary-button" type="button" data-assistant-phase="setup">Zur Anlage</button></section>`;
+  else if (assistantState.phase === 'dead') content = renderAssistantDeadPhase(circuit);
+  else if (assistantState.phase === 'test') content = renderAssistantTestPhase(circuit);
+  else if (assistantState.phase === 'live') content = renderAssistantLivePhase(circuit);
+  else content = renderAssistantReport();
+  elements.assistant.innerHTML = `${assistantPhaseNavigation()}${content}`;
+}
+
+function updateAssistantFromField(event) {
+  const target = event.target;
+  if (target.dataset.meta) {
+    assistantState.meta[target.dataset.meta] = target.value;
+    saveAssistantState();
+    return;
+  }
+  if (target.dataset.circuitField) {
+    const circuit = assistantState.circuits.find((entry) => entry.id === target.dataset.circuitId);
+    if (!circuit) return;
+    circuit[target.dataset.circuitField] = target.value;
+    saveAssistantState();
+    if (['zs', 'riso', 'assessment'].includes(target.dataset.circuitField)) updateAssistantZsPreview(circuit.id);
+    return;
+  }
+  if (target.dataset.assistantCheck === 'inspection') {
+    assistantState.inspectionComplete = target.checked;
+    saveAssistantState();
+  }
+}
+
+function handleAssistantAction(event) {
+  const phaseButton = event.target.closest('[data-assistant-phase]');
+  if (phaseButton) {
+    assistantState.phase = phaseButton.dataset.assistantPhase;
+    assistantState.activeCircuit = Math.min(assistantState.activeCircuit, Math.max(assistantState.circuits.length - 1, 0));
+    renderAssistant();
+    return;
+  }
+  const button = event.target.closest('[data-assistant-action]');
+  if (!button) return;
+  const action = button.dataset.assistantAction;
+  if (action === 'add-circuit') {
+    assistantState.circuits.push(createAssistantCircuit(assistantState.circuits.length + 1));
+  } else if (action === 'remove-circuit') {
+    assistantState.circuits = assistantState.circuits.filter((circuit) => circuit.id !== button.dataset.circuitId);
+    assistantState.activeCircuit = Math.min(assistantState.activeCircuit, Math.max(assistantState.circuits.length - 1, 0));
+  } else if (action === 'reset') {
+    if (!confirm('Alle Daten der aktuellen Prüfung auf diesem Gerät löschen und eine neue Prüfung starten?')) return;
+    assistantState = newAssistantState();
+  } else if (action === 'start') {
+    if (!assistantState.circuits.length) return;
+    assistantState.phase = 'dead';
+    assistantState.activeCircuit = 0;
+  } else if (action === 'next-circuit') {
+    assistantState.activeCircuit = Math.min(assistantState.activeCircuit + 1, assistantState.circuits.length - 1);
+  } else if (action === 'previous-circuit') {
+    assistantState.activeCircuit = Math.max(assistantState.activeCircuit - 1, 0);
+  } else if (action === 'next-phase') {
+    if (assistantState.phase === 'dead' && !assistantState.inspectionComplete) {
+      alert('Bitte zuerst die Besichtigung bestätigen.');
+      return;
+    }
+    const index = assistantPhases.findIndex(([key]) => key === assistantState.phase);
+    assistantState.phase = assistantPhases[Math.min(index + 1, assistantPhases.length - 1)][0];
+    assistantState.activeCircuit = 0;
+  } else if (action === 'back-live') {
+    assistantState.phase = 'live';
+    assistantState.activeCircuit = 0;
+  } else if (action === 'export-pdf') {
+    exportAssistantPdf();
+    return;
+  }
+  renderAssistant();
+}
+
+function updateAssistantZsPreview(circuitId) {
+  const circuit = assistantState.circuits.find((entry) => entry.id === circuitId);
+  const card = elements.assistant.querySelector(`[data-circuit-card="${CSS.escape(circuitId)}"]`);
+  if (!circuit) return;
+  const status = circuitAssessment(circuit);
+  if (card) {
+    const badge = card.querySelector('.assistant-result');
+    badge.className = `assistant-result ${status.className}`;
+    badge.textContent = status.text;
+  }
+  const zs = calculateCircuitZs(circuit);
+  const label = zs.status === 'open' ? 'Zs eingeben' : zs.status === 'pass' ? 'Bestanden · unter 2/3-Praxiswert' : zs.status === 'warn' ? 'Grenzbereich · fachlich prüfen' : 'Über theoretischem Zs,max';
+  const liveBadge = elements.assistant.querySelector(`[data-assistant-live-result="${CSS.escape(circuitId)}"]`);
+  if (liveBadge) {
+    liveBadge.className = `assistant-result ${zs.status}`;
+    liveBadge.textContent = `${label}${zs.measured > 0 ? ` · Ik ≈ ${formatAssistantNumber(zs.faultCurrent)} A` : ''}`;
+  }
+}
+
+function exportAssistantPdf() {
+  const JsPDF = window.jspdf?.jsPDF;
+  if (!JsPDF) {
+    alert('Der PDF-Export ist noch nicht geladen. Bitte einmal online öffnen, damit die PDF-Bibliotheken gespeichert werden, und erneut versuchen.');
+    return;
+  }
+  const doc = new JsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  if (typeof doc.autoTable !== 'function') {
+    alert('Die PDF-Tabellenfunktion ist nicht verfügbar. Bitte die App einmal online neu laden und erneut versuchen.');
+    return;
+  }
+  const meta = assistantState.meta;
+  doc.setFontSize(16);
+  doc.text('Pruefprotokoll – Erstpruefung elektrischer Anlagen', 10, 14);
+  doc.setFontSize(9);
+  doc.text(`Pruefung nach DIN VDE 0100-600 · Datum: ${meta.date || '–'} · Netzsystem: ${meta.system || '–'}`, 10, 21);
+  doc.text(`Auftraggeber: ${meta.client || '–'} · Objekt: ${meta.object || '–'}`, 10, 27);
+  doc.text(`Pruefer: ${meta.inspector || '–'} · Messgeraet: ${meta.meter || '–'}`, 10, 33);
+  doc.text(`Besichtigung: ${assistantState.inspectionComplete ? 'abgeschlossen' : 'offen'} · Stromkreise: ${assistantState.circuits.length}`, 10, 39);
+  const body = assistantState.circuits.map((circuit) => {
+    const zs = calculateCircuitZs(circuit);
+    const rcdTest = circuit.rcd === 'no' ? 'RCD n. v.' : circuit.rcdTest === 'ok' ? 'Taste i. O.' : circuit.rcdTest === 'fail' ? 'Taste Mangel' : 'Taste offen';
+    const phase = circuit.phaseSequence === 'right' ? 'Drehfeld rechts' : circuit.phaseSequence === 'left' ? 'Drehfeld links' : circuit.phaseSequence === 'na' ? 'Drehfeld n. a.' : 'Drehfeld offen';
+    return [circuit.number || '–', circuit.room || '–', circuit.line || '–', `${circuit.curve}${circuit.current}`, circuit.rcd === 'yes' ? 'Ja' : 'Nein', circuit.rpe || '–', circuit.riso || '–', circuit.zs || '–', formatAssistantNumber(zs.faultCurrent), circuit.tripTime || '–', circuit.residualCurrent || '–', circuit.touchVoltage || '–', `${rcdTest} / ${phase}`, circuitAssessment(circuit).text];
+  });
+  doc.autoTable({
+    startY: 44,
+    head: [['Nr.', 'Raum', 'Leitung / Querschnitt', 'LS', 'RCD', 'RPE Ω', 'RISO MΩ', 'Zs Ω', 'Ik A', 'tA ms', 'IΔ mA', 'UB V', 'Erproben', 'Status']],
+    body,
+    theme: 'grid',
+    margin: { left: 10, right: 10 },
+    styles: { fontSize: 7, cellPadding: 1.5, overflow: 'linebreak' },
+    headStyles: { fillColor: [31, 81, 71], textColor: 255 },
+    didParseCell(data) {
+      if (data.section === 'body' && data.column.index === 13) {
+        const value = data.cell.raw;
+        data.cell.styles.textColor = value === 'Mangel' ? [169, 54, 44] : value === 'Bestanden' ? [38, 116, 77] : value === 'Grenzbereich' ? [154, 106, 0] : [80, 90, 85];
+      }
+    }
+  });
+  let signatureY = (doc.lastAutoTable?.finalY || 38) + 14;
+  if (signatureY > 174) {
+    doc.addPage();
+    signatureY = 35;
+  }
+  doc.setFontSize(9);
+  doc.line(16, signatureY + 12, 90, signatureY + 12);
+  doc.line(112, signatureY + 12, 202, signatureY + 12);
+  doc.text('Ort, Datum', 16, signatureY + 17);
+  doc.text('Unterschrift Pruefer / Elektrofachkraft', 112, signatureY + 17);
+  const pageCount = doc.internal.getNumberOfPages();
+  for (let page = 1; page <= pageCount; page += 1) {
+    doc.setPage(page);
+    doc.setFontSize(7);
+    doc.text('Dokumentationshilfe – kein offizielles ZVEH-Formular; fachliche Bewertung und aktuelle Normausgabe beachten.', 10, 203);
+    doc.text(`Seite ${page} / ${pageCount}`, 285, 203, { align: 'right' });
+  }
+  const safeName = (meta.object || 'Pruefung').normalize('NFKD').replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'Pruefung';
+  doc.save(`Pruefprotokoll-${safeName}-${meta.date || 'ohne-Datum'}.pdf`);
+  const downloadButton = elements.assistant.querySelector('[data-assistant-action="export-pdf"]');
+  if (downloadButton) downloadButton.textContent = 'PDF-Export gestartet';
+}
 
 const quizQuestions = [
   ['M05', 'RISO zeigt 0,45 MΩ bei einer üblichen 230/400-V-Endstromkreisprüfung. Was ist der nächste Schritt?', ['Bestanden, da der Wert über 0,1 MΩ liegt.', 'Nicht bestanden: Stromkreis sicher freischalten, Ursache suchen und nach zulässiger Prüfspannung erneut messen.', 'Prüfspannung auf 1000 V erhöhen.'], 1, 'Für übliche Stromkreise bis 500 V gilt regelmäßig mindestens 1,0 MΩ bei 500 V DC. Betriebsmittel und Prüfbedingungen vor einer Wiederholungsmessung prüfen.'],
@@ -137,6 +531,7 @@ function setView(viewName) {
     else button.removeAttribute('aria-current');
   });
   if (viewName === 'quiz' && !elements.quiz.dataset.started) startQuiz();
+  if (viewName === 'assistant') renderAssistant();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -247,6 +642,9 @@ elements.quiz.addEventListener('click', (event) => {
     openCard(related.dataset.openRelated);
   }
 });
+elements.assistant.addEventListener('input', updateAssistantFromField);
+elements.assistant.addEventListener('change', updateAssistantFromField);
+elements.assistant.addEventListener('click', handleAssistantAction);
 document.querySelector('#theme-toggle').addEventListener('click', () => {
   const nextTheme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = nextTheme;
@@ -281,6 +679,7 @@ renderCards();
 renderProgress();
 updateCalculator();
 updateConnectionStatus();
+renderAssistant();
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {

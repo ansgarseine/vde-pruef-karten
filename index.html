@@ -4,11 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f3f5f2">
-  <meta name="description" content="Offline-Lernkarten, Zs-Rechner und Praxisquiz zur Erstprüfung elektrischer Anlagen nach DIN VDE 0100-600.">
+  <meta name="description" content="Offline-Lernkarten, Zs-Rechner, Praxisquiz und geführter Prüf-Assistent nach DIN VDE 0100-600.">
   <title>VDE PrüfKarten | Erstprüfung 0100-600</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" crossorigin="anonymous" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js" crossorigin="anonymous" defer></script>
   <script type="module" src="./app.js"></script>
 </head>
 <body>
@@ -85,12 +87,22 @@
       </div>
       <section class="quiz-panel" id="quiz-panel" aria-live="polite"></section>
     </section>
+
+    <section class="view" id="view-assistant" aria-labelledby="assistant-heading" hidden>
+      <div class="page-heading">
+        <p class="eyebrow">BAUSTELLE · GEFÜHRTE ERSTPRÜFUNG</p>
+        <h1 id="assistant-heading">Prüf-Assistent</h1>
+        <p class="intro">Anlagendaten sichern, Prüfschritte dokumentieren und ein Prüfprotokoll erstellen.</p>
+      </div>
+      <section class="assistant-panel" id="assistant-content" aria-live="polite"></section>
+    </section>
   </main>
 
   <nav class="bottom-nav" aria-label="Hauptnavigation">
     <button class="nav-item active" type="button" data-view="browser" aria-current="page"><span aria-hidden="true">▤</span><span>Karten</span></button>
     <button class="nav-item" type="button" data-view="calculator"><span aria-hidden="true">Ω</span><span>Zs-Rechner</span></button>
     <button class="nav-item" type="button" data-view="quiz"><span aria-hidden="true">✓</span><span>Azubi-Quiz</span></button>
+    <button class="nav-item" type="button" data-view="assistant"><span aria-hidden="true">⌁</span><span>Prüf-Assistent</span></button>
   </nav>
 
   <dialog class="card-dialog" id="card-dialog" aria-labelledby="dialog-title">
