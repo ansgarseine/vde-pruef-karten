@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f3f5f2">
+  <meta name="description" content="Offline-Lernkarten, Zs-Rechner und Praxisquiz zur Erstprüfung elektrischer Anlagen nach DIN VDE 0100-600.">
+  <title>VDE PrüfKarten | Erstprüfung 0100-600</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#browser" aria-label="VDE PrüfKarten Startseite">
+      <span class="brand-mark" aria-hidden="true">V</span>
+      <span><strong>PrüfKarten</strong><small>ERSTPRÜFUNG · 0100-600</small></span>
+    </a>
+    <div class="top-actions">
+      <span class="offline-badge" id="connection-status"><span></span> Offline bereit</span>
+      <button class="icon-button" id="theme-toggle" type="button" aria-label="Darstellung wechseln" title="Darstellung wechseln">◐</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="view active" id="view-browser" aria-labelledby="browser-heading">
+      <div class="page-heading">
+        <p class="eyebrow">PRAXISWISSEN · 63 LERNKARTEN</p>
+        <h1 id="browser-heading">Erstprüfung, Schritt für Schritt.</h1>
+        <p class="intro">Vom Anlagenstart bis zum unterschriebenen Prüfprotokoll.</p>
+      </div>
+      <div class="progress-panel" aria-label="Lernfortschritt">
+        <div class="progress-copy"><span id="progress-label">0 von 63 Karten gelernt</span><strong id="progress-percent">0 %</strong></div>
+        <div class="progress-track" role="progressbar" aria-label="Lernfortschritt" aria-valuemin="0" aria-valuemax="63" aria-valuenow="0" id="progress-bar"><span></span></div>
+      </div>
+      <div class="browser-tools">
+        <label class="search-field"><span aria-hidden="true">⌕</span><input id="search-input" type="search" placeholder="Karte, Grenzwert oder Stichwort suchen" autocomplete="off"><kbd>/</kbd></label>
+        <div class="filter-row" id="phase-filters" aria-label="Nach Prüfphase filtern"></div>
+      </div>
+      <div class="results-heading"><h2 id="results-count">Alle Karten</h2><label class="select-wrap"><span class="sr-only">Kartenstatus filtern</span><select id="status-filter"><option value="all">Alle Status</option><option value="open">Offen</option><option value="done">Gelernt</option></select></label></div>
+      <div class="card-grid" id="card-grid" aria-live="polite"></div>
+      <p class="empty-state" id="empty-state" hidden>Keine Karten für diese Suche gefunden.</p>
+    </section>
+
+    <section class="view" id="view-calculator" aria-labelledby="calculator-heading" hidden>
+      <div class="page-heading">
+        <p class="eyebrow">MESSEN · SCHLEIFENIMPEDANZ</p>
+        <h1 id="calculator-heading">Zs-Grenzwert-Rechner</h1>
+        <p class="intro">Schnelle Plausibilitätsprüfung für die automatische Abschaltung.</p>
+      </div>
+      <div class="calculator-layout">
+        <form class="calculator-form" id="zs-form">
+          <span class="field-label" id="curve-label">LS-Charakteristik</span>
+          <div class="segmented" id="breaker-curve" role="radiogroup" aria-labelledby="curve-label">
+            <label><input type="radio" name="curve" value="B" checked><span>B · 5 × In</span></label>
+            <label><input type="radio" name="curve" value="C"><span>C · 10 × In</span></label>
+            <label><input type="radio" name="curve" value="D"><span>D · 20 × In</span></label>
+          </div>
+          <label class="field-label" for="rated-current">Nennstrom In</label>
+          <div class="select-with-unit"><select id="rated-current"><option>6</option><option>10</option><option>13</option><option selected>16</option><option>20</option><option>25</option><option>32</option><option>40</option><option>50</option><option>63</option></select><span>A</span></div>
+          <label class="field-label" for="measured-zs">Gemessene Schleifenimpedanz Zs</label>
+          <div class="input-with-unit"><input id="measured-zs" type="text" inputmode="decimal" autocomplete="off" placeholder="z. B. 0,82" aria-describedby="zs-hint"><span>Ω</span></div>
+          <p class="field-hint" id="zs-hint">Messwert am ungünstigsten Punkt des Stromkreises.</p>
+        </form>
+        <section class="result-panel" id="zs-result" aria-live="polite" aria-atomic="true">
+          <div class="result-status neutral" id="result-status"><span class="status-dot"></span><span id="result-message">Messwert eingeben</span></div>
+          <div class="result-primary"><span>Zulässiger Praxiswert</span><strong id="zs-allowed">– <small>Ω</small></strong></div>
+          <div class="result-values">
+            <div><span>Theoretisches Zs,max</span><strong id="zs-theoretical">– Ω</strong></div>
+            <div><span>Ausschaltstrom Ia</span><strong id="trip-current">– A</strong></div>
+            <div><span>Prospektiver Ik, ca.</span><strong id="fault-current">– A</strong></div>
+          </div>
+          <p class="result-note">Orientierungsrechnung mit 230 V und 2/3-Praxisfaktor. Herstellerangaben, Netzform, Schutzorgan und gültige Normausgabe am Objekt prüfen.</p>
+        </section>
+      </div>
+      <aside class="caution-note"><strong>Wichtig</strong><span>Der 2/3-Faktor ist hier eine konservative Praxisbewertung, kein universeller Ersatz für die normgerechte Beurteilung der Abschaltbedingungen. TT-Systeme und RCD-Schutz erfordern eine gesonderte Bewertung.</span></aside>
+    </section>
+
+    <section class="view" id="view-quiz" aria-labelledby="quiz-heading" hidden>
+      <div class="page-heading">
+        <p class="eyebrow">WISSENSTEST · BAUSTELLENPRAXIS</p>
+        <h1 id="quiz-heading">Azubi-Quiz</h1>
+        <p class="intro">Entscheide wie bei der Prüfung vor Ort. Eine Frage nach der anderen.</p>
+      </div>
+      <section class="quiz-panel" id="quiz-panel" aria-live="polite"></section>
+    </section>
+  </main>
+
+  <nav class="bottom-nav" aria-label="Hauptnavigation">
+    <button class="nav-item active" type="button" data-view="browser" aria-current="page"><span aria-hidden="true">▤</span><span>Karten</span></button>
+    <button class="nav-item" type="button" data-view="calculator"><span aria-hidden="true">Ω</span><span>Zs-Rechner</span></button>
+    <button class="nav-item" type="button" data-view="quiz"><span aria-hidden="true">✓</span><span>Azubi-Quiz</span></button>
+  </nav>
+
+  <dialog class="card-dialog" id="card-dialog" aria-labelledby="dialog-title">
+    <div class="dialog-top"><span class="phase-tag" id="dialog-phase"></span><button class="icon-button" id="dialog-close" type="button" aria-label="Karte schließen">×</button></div>
+    <h2 id="dialog-title"></h2>
+    <p class="dialog-summary" id="dialog-summary"></p>
+    <div class="diagram-wrap" id="dialog-diagram"></div>
+    <section class="dialog-section"><h3>Prüfschritte</h3><ol id="dialog-steps"></ol></section>
+    <div class="limit-box" id="dialog-limit"></div>
+    <div class="pitfall-box"><strong>Praxisfalle</strong><p id="dialog-pitfall"></p></div>
+    <p class="protocol-note" id="dialog-protocol"></p>
+    <button class="primary-button mark-button" id="mark-card" type="button">Als gelernt/geprüft markieren</button>
+  </dialog>
+
+  <footer class="safety-footer">Lernhilfe, keine Normausgabe. Maßgeblich sind die aktuelle DIN VDE, Herstellerangaben, Gefährdungsbeurteilung und die verantwortliche Elektrofachkraft.</footer>
+</body>
+</html>
