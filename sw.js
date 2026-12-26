@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pruefkarten-v2';
+const CACHE_NAME = 'pruefkarten-v3';
 const APP_SHELL = ['./', './index.html', './styles.css', './app.js', './cards.js', './manifest.json', './icon.svg'];
 const PDF_LIBRARIES = [
   'https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js',
