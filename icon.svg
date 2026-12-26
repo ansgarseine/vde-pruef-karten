@@ -1,5 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#1f5147"/>
-  <path d="M128 117h72l58 209 58-209h72L292 397h-68z" fill="#f2c14e"/>
-  <path d="M351 118h42v42h-42z" fill="#f3f5f2"/>
+<svg xmlns="http://w3.org" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Dunkelgrüner Hintergrund -->
+  <rect width="512" height="512" rx="112" fill="#1E4638"/>
+  
+  <!-- Äußerer Steckdosen-Rahmen -->
+  <rect x="116" y="116" width="280" height="280" rx="44" fill="#F3F4F6"/>
+  <rect x="134" y="134" width="244" height="244" rx="30" fill="none" stroke="#D1D5DB" stroke-width="5"/>
+  
+  <!-- Steckdosen-Topf (Kreis) -->
+  <circle cx="256" cy="256" r="88" fill="#E5E7EB" stroke="#9CA3AF" stroke-width="6"/>
+  
+  <!-- Schutzkontakt-Bügel oben & unten -->
+  <rect x="246" y="166" width="20" height="24" rx="6" fill="#9CA3AF"/>
+  <rect x="246" y="322" width="20" height="24" rx="6" fill="#9CA3AF"/>
+  
+  <!-- Seitliche Führungsnuten -->
+  <path d="M168 236 h14 v40 h-14 Z" fill="#9CA3AF"/>
+  <path d="M330 236 h14 v40 h-14 Z" fill="#9CA3AF"/>
+  
+  <!-- Zwei Steckerlöcher (L & N) -->
+  <circle cx="216" cy="256" r="14" fill="#1E4638"/>
+  <circle cx="296" cy="256" r="14" fill="#1E4638"/>
+  
+  <!-- Goldgelber Prüf-Haken unten rechts -->
+  <path d="M292 346 L332 386 L418 294" fill="none" stroke="#1E4638" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M292 346 L332 386 L418 294" fill="none" stroke="#F4B400" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
