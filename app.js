@@ -267,11 +267,14 @@ try {
 
 const connectionStatus = document.querySelector('#connection-status');
 function updateConnectionStatus() {
-  connectionStatus.classList.toggle('is-offline', !navigator.onLine);
-  connectionStatus.lastChild.textContent = navigator.onLine ? ' Offline bereit' : ' Offline-Modus';
+  const offline = !navigator.onLine;
+  const controlled = Boolean(navigator.serviceWorker?.controller);
+  connectionStatus.classList.toggle('is-offline', offline);
+  connectionStatus.lastChild.textContent = offline ? (controlled ? ' Offline-Modus' : ' Offline nicht verfügbar') : (controlled ? ' Offline bereit' : ' Cache wird vorbereitet');
 }
 window.addEventListener('online', updateConnectionStatus);
 window.addEventListener('offline', updateConnectionStatus);
+navigator.serviceWorker?.addEventListener('controllerchange', updateConnectionStatus);
 
 renderFilters();
 renderCards();
