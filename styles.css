@@ -184,10 +184,12 @@ kbd { padding: 3px 6px; border: 1px solid var(--line); border-radius: 3px; font-
 .quiz-final { padding: 20px 0; text-align: center; }
 .quiz-final strong { display: block; margin-bottom: 7px; font: 700 35px Impact, 'Arial Narrow', sans-serif; }
 
-.bottom-nav { position: fixed; z-index: 5; right: 0; bottom: 0; left: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); min-height: calc(68px + env(safe-area-inset-bottom)); padding: 5px max(10px, calc((100vw - 580px) / 2)) env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 96%, transparent); backdrop-filter: blur(12px); }
-.nav-item { display: flex; min-width: 0; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font-size: 10px; font-weight: 600; }
-.nav-item > span:last-child { max-width: 100%; text-align: center; line-height: 1.1; }
+.bottom-nav { position: fixed; z-index: 5; right: 0; bottom: 0; left: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); min-height: calc(68px + env(safe-area-inset-bottom)); padding: 5px max(10px, calc((100vw - 580px) / 2)) env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 96%, transparent); backdrop-filter: blur(12px); }
+.nav-item { display: flex; min-width: 0; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font-size: 9px; font-weight: 600; }
+.nav-item > span:last-child { max-width: 100%; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; line-height: 1.1; }
 .nav-item > span:first-child { font-size: 20px; line-height: 1; }
+.nav-book-icon { display: grid; width: 20px; height: 20px; place-items: center; }
+.nav-book-icon svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
 .nav-item.active { color: var(--accent); }
 .nav-item.active > span:first-child { transform: translateY(-1px); }
 .safety-footer { width: min(100% - 36px, 920px); margin: -8px auto 20px; color: var(--muted); font-size: 9px; line-height: 1.5; text-align: center; }
@@ -265,6 +267,33 @@ kbd { padding: 3px 6px; border: 1px solid var(--line); border-radius: 3px; font-
 .assistant-disclaimer { margin-top: 14px; color: var(--muted); font-size: 10px; line-height: 1.5; }
 .assistant-download { width: 100%; margin-top: 15px; }
 
+.guide-chapter-nav { display: flex; gap: 7px; overflow-x: auto; margin: 0 0 20px; padding: 2px 0 8px; scrollbar-width: thin; }
+.guide-chapter-link { flex: 0 0 auto; padding: 9px 11px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--accent); font-size: 11px; font-weight: 700; text-decoration: none; }
+.guide-chapter-link:hover { border-color: var(--accent); }
+.guide-content { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 26px; }
+.guide-chapter { min-width: 0; padding: 19px; border: 1px solid var(--line); border-top: 4px solid var(--accent); border-radius: 5px; background: var(--surface); scroll-margin-top: 16px; }
+.guide-chapter-header { padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.guide-chapter-header h2 { margin: 0 0 8px; font: 700 27px/1.1 Impact, 'Arial Narrow', sans-serif; }
+.guide-chapter-header > p:last-child { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
+.guide-reading, .guide-seeing, .guide-practice, .guide-questions { padding-top: 17px; }
+.guide-reading h3, .guide-seeing h3, .guide-practice h3, .guide-questions h3 { display: flex; align-items: center; gap: 9px; margin: 0 0 11px; font: 700 19px Impact, 'Arial Narrow', sans-serif; }
+.guide-reading h3 span, .guide-seeing h3 span, .guide-practice h3 span { display: grid; width: 25px; height: 25px; place-items: center; border-radius: 50%; background: var(--accent); color: #fff; font: 700 10px 'Segoe UI', sans-serif; }
+.guide-reading p, .guide-practice > p { margin-bottom: 12px; color: var(--text); font-size: 13px; line-height: 1.75; }
+.guide-reading p:last-child, .guide-practice > p:last-child { margin-bottom: 0; }
+.guide-figure { margin: 0; overflow-x: auto; border: 1px solid var(--line); border-radius: 4px; background: #f2f5f2; }
+.guide-figure svg { display: block; width: 100%; min-width: 560px; height: auto; }
+.guide-figure figcaption { padding: 9px 11px; border-top: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 10px; line-height: 1.5; }
+.guide-calculation { margin: 10px 0 12px; padding: 12px 14px; border-left: 3px solid var(--yellow); background: color-mix(in srgb, var(--yellow) 11%, var(--surface)); }
+.guide-calculation p { margin: 5px 0; color: var(--text); font-size: 12px; font-weight: 600; line-height: 1.6; }
+.guide-calculation p:last-child { margin-bottom: 0; }
+.guide-question { margin-top: 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); }
+.guide-question summary { padding: 12px; cursor: pointer; font-size: 12px; font-weight: 700; line-height: 1.45; }
+.guide-question summary::marker { color: var(--accent); }
+.guide-answer { padding: 0 12px 12px; color: var(--text); font-size: 12px; line-height: 1.6; }
+.guide-answer p { margin: 0 0 9px; }
+.guide-answer p:last-child { margin-bottom: 0; }
+.guide-norm-reference { color: var(--muted); font-size: 10px; }
+
 @media (min-width: 600px) {
   main { width: min(100% - 56px, 920px); }
   .view { padding-top: 43px; }
@@ -279,6 +308,8 @@ kbd { padding: 3px 6px; border: 1px solid var(--line); border-radius: 3px; font-
   .assistant-meta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .assistant-meta-grid .wide { grid-column: 1 / -1; }
   .assistant-signatures { grid-template-columns: 1fr 1fr; }
+  .guide-chapter { padding: 25px; }
+  .guide-reading p, .guide-practice > p { font-size: 14px; }
 }
 
 @media (min-width: 860px) {
@@ -294,6 +325,8 @@ kbd { padding: 3px 6px; border: 1px solid var(--line); border-radius: 3px; font-
   .brand strong { font-size: 13px; }
   .brand small { font-size: 8px; }
   .nav-item { font-size: 8px; }
+  .bottom-nav { padding-right: 5px; padding-left: 5px; }
+  .nav-item > span:last-child { letter-spacing: 0; }
   .assistant-circuit-grid, .assistant-measurements { grid-template-columns: 1fr; }
   .assistant-circuit-grid .wide { grid-column: auto; }
 }

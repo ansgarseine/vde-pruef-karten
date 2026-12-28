@@ -1,4 +1,5 @@
 import { cards, phases } from './cards.js';
+import { guideChapters } from './leitfaden.js';
 
 const STORAGE_KEY = 'pruefkarten-progress-v1';
 const THEME_KEY = 'pruefkarten-theme-v1';
@@ -16,7 +17,9 @@ const elements = {
   progressBar: document.querySelector('#progress-bar'),
   dialog: document.querySelector('#card-dialog'),
   quiz: document.querySelector('#quiz-panel'),
-  assistant: document.querySelector('#assistant-content')
+  assistant: document.querySelector('#assistant-content'),
+  guideNav: document.querySelector('#guide-chapter-nav'),
+  guide: document.querySelector('#guide-content')
 };
 
 function loadProgress() {
@@ -532,7 +535,19 @@ function setView(viewName) {
   });
   if (viewName === 'quiz' && !elements.quiz.dataset.started) startQuiz();
   if (viewName === 'assistant') renderAssistant();
+  if (viewName === 'guide') renderGuide();
   window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function renderGuide() {
+  elements.guideNav.innerHTML = guideChapters.map((chapter) => `<a href="#guide-chapter-${chapter.id}" class="guide-chapter-link">${chapter.number}. ${escapeHtml(chapter.shortTitle)}</a>`).join('');
+  elements.guide.innerHTML = guideChapters.map((chapter) => `<article class="guide-chapter" id="guide-chapter-${chapter.id}">
+    <header class="guide-chapter-header"><p class="eyebrow">${escapeHtml(chapter.norm)}</p><h2>${escapeHtml(chapter.title)}</h2><p>${escapeHtml(chapter.lead)}</p></header>
+    <section class="guide-reading"><h3><span>01</span> Lesen</h3>${chapter.reading.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join('')}</section>
+    <section class="guide-seeing"><h3><span>02</span> Sehen</h3><figure class="guide-figure">${chapter.diagram}<figcaption>${escapeHtml(chapter.diagramCaption)}</figcaption></figure></section>
+    <section class="guide-practice"><h3><span>03</span> Anwenden</h3><p>${escapeHtml(chapter.practice.context)}</p><div class="guide-calculation">${chapter.practice.calculation.map((line) => `<p>${escapeHtml(line)}</p>`).join('')}</div><p>${escapeHtml(chapter.practice.conclusion)}</p></section>
+    <section class="guide-questions"><h3>Wiederholungsfragen</h3>${chapter.questions.map((item, index) => `<details class="guide-question"><summary>${index + 1}. ${escapeHtml(item.question)}</summary><div class="guide-answer"><p>${escapeHtml(item.answer)}</p><p class="guide-norm-reference"><strong>Normbezug:</strong> ${escapeHtml(item.norm)}</p></div></details>`).join('')}</section>
+  </article>`).join('');
 }
 
 function updateCalculator() {
